@@ -1,0 +1,41 @@
+{
+  "name": "project-tree-visualizer",
+  "displayName": "Project Tree Visualizer",
+  "description": "Visualiza a estrutura do seu projeto como uma árvore interativa e dinâmica diretamente no VS Code.",
+  "version": "1.0.0",
+  "publisher": "leandro-campos",
+  "author": "Leandro Campos",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "project-tree-visualizer.visualize",
+        "title": "Visualizar Árvore do Projeto",
+        "category": "Visualizador de Projeto"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "project-tree-visualizer.visualize",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "postinstall": "node -e \"console.log('Extension ready!')\""
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.60.0"
+  }
+}

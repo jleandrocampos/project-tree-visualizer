@@ -1,0 +1,14 @@
+# Dependency directories
+node_modules/
+
+# Build outputs
+*.vsix
+out/
+dist/
+
+# IDE / Editor configuration
+.vscode-test/
+
+# OS metadata files
+.DS_Store
+Thumbs.db

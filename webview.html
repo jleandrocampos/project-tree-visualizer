@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Tree Visualizer</title>
+    <style>
+        :root {
+            --bg-color: var(--vscode-editor-background, #1e1e1e);
+            --fg-color: var(--vscode-editor-foreground, #d4d4d4);
+            --btn-bg: var(--vscode-button-background, #007acc);
+            --btn-fg: var(--vscode-button-foreground, #ffffff);
+            --btn-hover: var(--vscode-button-hoverBackground, #0062a3);
+            --input-bg: var(--vscode-input-background, #2d2d2d);
+            --input-fg: var(--vscode-input-foreground, #cccccc);
+            --input-border: var(--vscode-input-border, #3c3c3c);
+            --list-hover: var(--vscode-list-hoverBackground, #2a2d2e);
+            --accent-color: #007acc;
+            --accent-glow: rgba(0, 122, 204, 0.4);
+            --panel-border: rgba(255, 255, 255, 0.08);
+            --panel-bg: rgba(30, 30, 30, 0.7);
+            
+            /* File Colors */
+            --color-dir: #5c9df5;
+            --color-php: #8892bf;
+            --color-js: #f1e05a;
+            --color-ts: #3178c6;
+            --color-html: #e34c26;
+            --color-css: #563d7c;
+            --color-json: #00bcd4;
+            --color-md: #42b983;
+            --color-other: #a8a8a8;
+        }
+
+        body.vscode-light {
+            --accent-color: #005fb8;
+            --accent-glow: rgba(0, 95, 184, 0.2);
+            --panel-border: rgba(0, 0, 0, 0.08);
+            --panel-bg: rgba(243, 243, 243, 0.7);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--fg-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Top control bar */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background-color: rgba(0, 0, 0, 0.15);
+            border-bottom: 1px solid var(--panel-border);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            min-height: 56px;
+        }
+
+        .header-title-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+            flex-shrink: 1;
+        }
+
+        .header-title-area > div {
+            min-width: 0;
+        }
+
+        .logo-icon {
+            width: 24px;
+            height: 24px;
+            color: var(--accent-color);
+            flex-shrink: 0;
+        }
+
+        .project-title-text {
+            font-size: 15px;
+            font-weight: 600;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .title-label {
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        #project-title-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            flex-shrink: 1;
+            min-width: 50px;
+        }
+
+        .project-path {
+            font-size: 11px;
+            opacity: 0.6;
+            margin-top: 2px;
+            font-family: 'Courier New', Courier, monospace;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            width: 100%;
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        @media (max-width: 950px) {
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+                padding: 10px 15px;
+            }
+            .header-controls {
+                width: 100%;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                flex-shrink: 1;
+            }
+            .header-title-area {
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 650px) {
+            .header-controls {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+            .search-container {
+                width: 100%;
+            }
+            .btn-group {
+                width: 100%;
+                justify-content: center;
+            }
+            .tab-btn {
+                flex: 1;
+                text-align: center;
+            }
+            #refresh-btn {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .search-container {
+            position: relative;
+            width: 220px;
+        }
+
+        .search-container input {
+            width: 100%;
+            padding: 6px 10px;
+            padding-right: 30px;
+            border-radius: 6px;
+            border: 1px solid var(--input-border);
+            background-color: var(--input-bg);
+            color: var(--input-fg);
+            font-size: 12px;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .search-container input:focus {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 8px var(--accent-glow);
+        }
+
+        .search-container .clear-search {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: var(--fg-color);
+            opacity: 0.5;
+            cursor: pointer;
+            font-size: 10px;
+            display: none;
+        }
+
+        .search-container .clear-search:hover {
+            opacity: 0.9;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 4px;
+            border-radius: 6px;
+            background-color: rgba(255, 255, 255, 0.05);
+            padding: 2px;
+        }
+
+        button.btn {
+            background-color: transparent;
+            border: none;
+            color: var(--fg-color);
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s ease;
+            opacity: 0.85;
+        }
+
+        button.btn:hover {
+            opacity: 1;
+            background-color: var(--list-hover);
+        }
+
+        button.btn-primary {
+            background-color: var(--btn-bg);
+            color: var(--btn-fg);
+            opacity: 1;
+        }
+
+        button.btn-primary:hover {
+            background-color: var(--btn-hover);
+        }
+
+        .btn-icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* Layout tabs */
+        .tab-btn {
+            padding: 6px 12px;
+            font-size: 12px;
+            border: none;
+            background: none;
+            color: var(--fg-color);
+            opacity: 0.6;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .tab-btn.active {
+            opacity: 1;
+            border-bottom-color: var(--accent-color);
+            font-weight: 600;
+        }
+
+        /* Main area split */
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Sidebar statistics */
+        .sidebar {
+            width: 320px;
+            border-right: 1px solid var(--panel-border);
+            background-color: rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 20px;
+            gap: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        .card {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 0;
+            margin-bottom: 12px;
+            opacity: 0.9;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--panel-border);
+            padding-bottom: 6px;
+            color: var(--accent-color);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--fg-color);
+        }
+
+        .stat-label {
+            font-size: 10px;
+            opacity: 0.6;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+
+        /* File extension progress bars */
+        .extension-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .extension-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .extension-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+        }
+
+        .extension-name {
+            font-family: monospace;
+            font-weight: bold;
+        }
+
+        .extension-count {
+            opacity: 0.7;
+        }
+
+        .progress-bar-bg {
+            background-color: rgba(255, 255, 255, 0.05);
+            height: 6px;
+            border-radius: 3px;
+            overflow: hidden;
+            width: 100%;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.6s cubic-bezier(0.1, 0.8, 0.3, 1);
+        }
+
+        /* Largest files list */
+        .largest-files-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 11px;
+        }
+
+        .largest-file-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .largest-file-item:hover {
+            background-color: var(--list-hover);
+        }
+
+        .file-name-truncated {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 180px;
+            font-family: monospace;
+        }
+
+        .file-size-badge {
+            font-size: 9px;
+            opacity: 0.8;
+            background-color: rgba(255, 255, 255, 0.08);
+            padding: 2px 6px;
+            border-radius: 10px;
+            font-family: monospace;
+        }
+
+        /* Main View Container */
+        .view-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .view-panel {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .view-panel.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        /* SVG Graph View */
+        .graph-wrapper {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at center, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: hidden;
+            cursor: grab;
+        }
+
+        .graph-wrapper:active {
+            cursor: grabbing;
+        }
+
+        #tree-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* SVG Styles */
+        .link {
+            fill: none;
+            stroke: var(--panel-border);
+            stroke-width: 1.5px;
+            transition: stroke 0.25s ease, stroke-width 0.25s ease;
+        }
+
+        .link.active {
+            stroke: var(--accent-color);
+            stroke-width: 2px;
+            filter: drop-shadow(0 0 2px var(--accent-glow));
+        }
+
+        .node {
+            cursor: pointer;
+        }
+
+        .node circle {
+            fill: var(--bg-color);
+            stroke-width: 2px;
+            transition: r 0.2s ease, stroke-width 0.2s ease, fill 0.2s ease;
+        }
+
+        .node:hover circle {
+            r: 8px;
+            stroke-width: 3px;
+        }
+
+        .node text {
+            font-size: 11px;
+            fill: var(--fg-color);
+            font-family: monospace;
+            pointer-events: none;
+            transition: font-size 0.2s ease, font-weight 0.2s ease, fill 0.2s ease;
+        }
+
+        .node:hover text {
+            font-size: 12px;
+            font-weight: bold;
+            fill: var(--accent-color);
+        }
+
+        .node-highlighted circle {
+            stroke: var(--accent-color) !important;
+            filter: drop-shadow(0 0 4px var(--accent-color));
+            r: 7px;
+        }
+
+        .node-highlighted text {
+            fill: var(--accent-color) !important;
+            font-weight: bold;
+        }
+
+        /* Floating controls in graph view */
+        .floating-controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 4px;
+            display: flex;
+            gap: 4px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            z-index: 5;
+        }
+
+        .floating-btn {
+            background: none;
+            border: none;
+            color: var(--fg-color);
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+            opacity: 0.8;
+        }
+
+        .floating-btn:hover {
+            opacity: 1;
+            background-color: var(--list-hover);
+        }
+
+        .floating-btn-icon {
+            width: 16px;
+            height: 16px;
+        }
+
+        /* Directory Grid View */
+        .grid-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .grid-tree {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: monospace;
+            font-size: 12px;
+        }
+
+        .grid-tree th {
+            text-align: left;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--panel-border);
+            opacity: 0.6;
+            font-weight: 600;
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .grid-tree td {
+            padding: 6px 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+        }
+
+        .grid-tree tr {
+            transition: background-color 0.1s ease;
+        }
+
+        .grid-tree tr:hover {
+            background-color: var(--list-hover);
+        }
+
+        .grid-tree tr.matched-row {
+            background-color: rgba(0, 122, 204, 0.1);
+        }
+
+        .grid-name-col {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .grid-indent {
+            display: inline-block;
+            height: 100%;
+        }
+
+        .grid-toggle-icon {
+            width: 12px;
+            height: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            opacity: 0.7;
+            transition: transform 0.15s ease;
+        }
+
+        .grid-toggle-icon.expanded {
+            transform: rotate(90deg);
+        }
+
+        .grid-file-icon {
+            width: 14px;
+            height: 14px;
+        }
+
+        .grid-size-col {
+            text-align: right;
+            opacity: 0.7;
+        }
+
+        .grid-action-col {
+            text-align: center;
+        }
+
+        .open-btn {
+            background: none;
+            border: none;
+            color: var(--accent-color);
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 11px;
+        }
+
+        .open-btn:hover {
+            background-color: rgba(0, 122, 204, 0.15);
+            text-decoration: underline;
+        }
+
+        /* Loading / Error Overlays */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.active {
+            opacity: 0.95;
+            pointer-events: all;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255, 255, 255, 0.05);
+            border-top: 3px solid var(--accent-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+
+        .error-icon {
+            width: 48px;
+            height: 48px;
+            color: #dc3545;
+            margin-bottom: 16px;
+        }
+
+        .error-message {
+            font-family: monospace;
+            padding: 12px;
+            background-color: rgba(220, 53, 69, 0.1);
+            border: 1px solid rgba(220, 53, 69, 0.2);
+            border-radius: 6px;
+            max-width: 80%;
+            text-align: center;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 11px;
+            font-family: monospace;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            z-index: 200;
+            backdrop-filter: blur(10px);
+        }
+
+        /* Workspace selection styling */
+        .folder-select-dropdown {
+            background-color: var(--input-bg);
+            color: var(--input-fg);
+            border: 1px solid var(--input-border);
+            border-radius: 6px;
+            padding: 4px 28px 4px 10px;
+            font-size: 12px;
+            outline: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: 500;
+            max-width: 250px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cccccc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 8px center;
+            background-size: 12px;
+            transition: border-color 0.2s;
+            flex-shrink: 1;
+            min-width: 120px;
+        }
+
+        .folder-select-dropdown:focus {
+            border-color: var(--accent-color);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Control Bar -->
+    <header>
+        <div class="header-title-area">
+            <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                <path d="M12 11v6"></path>
+                <path d="M9 14h6"></path>
+            </svg>
+            <div>
+                <h1 class="project-title-text">
+                    <span class="title-label">Árvore do Projeto:</span>
+                    <span id="project-title-name">Carregando...</span>
+                    <select id="project-folder-select" class="folder-select-dropdown" style="display: none; margin-left: 8px;">
+                        <!-- Populate dynamically when multi-root -->
+                    </select>
+                </h1>
+                <div class="project-path" id="project-path-display">Caminho da pasta do projeto</div>
+            </div>
+        </div>
+
+        <div class="header-controls">
+            <div class="search-container">
+                <input type="text" id="search-input" placeholder="Pesquisar arquivos e pastas...">
+                <button class="clear-search" id="clear-search-btn">✕</button>
+            </div>
+
+            <div class="btn-group">
+                <button class="tab-btn active" id="tab-graph-btn" onclick="switchTab('graph')">Gráfico Visual</button>
+                <button class="tab-btn" id="tab-grid-btn" onclick="switchTab('grid')">Estrutura em Grade</button>
+            </div>
+
+            <button class="btn btn-primary" id="refresh-btn">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
+                </svg>
+                Atualizar
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace Area -->
+    <main>
+        <!-- Sidebar Statistics -->
+        <div class="sidebar">
+            <!-- Project Stats -->
+            <div class="card">
+                <h3 class="card-title">Estatísticas</h3>
+                <div class="stats-grid">
+                    <div class="stat-item">
+                        <span class="stat-value" id="stat-files">0</span>
+                        <span class="stat-label">Arquivos</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value" id="stat-folders">0</span>
+                        <span class="stat-label">Pastas</span>
+                    </div>
+                    <div class="stat-item" style="grid-column: span 2;">
+                        <span class="stat-value" id="stat-size">0 KB</span>
+                        <span class="stat-label">Tamanho Total</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Language Breakdown -->
+            <div class="card">
+                <h3 class="card-title">Tipos de Arquivos</h3>
+                <div class="extension-list" id="stat-extensions-list">
+                    <!-- Progress bars loaded by JS -->
+                    <div style="font-size: 11px; opacity: 0.6; text-align: center; padding: 10px;">
+                        Nenhum arquivo listado.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top Largest Files -->
+            <div class="card">
+                <h3 class="card-title">Maiores Arquivos</h3>
+                <div class="largest-files-list" id="stat-largest-list">
+                    <div style="font-size: 11px; opacity: 0.6; text-align: center; padding: 10px;">
+                        Nenhum arquivo listado.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Viewport Panels -->
+        <div class="view-container">
+            
+            <!-- Graph Visual view -->
+            <div class="view-panel active" id="panel-graph">
+                <div class="graph-wrapper" id="graph-viewport">
+                    <svg id="tree-svg">
+                        <g id="tree-g"></g>
+                    </svg>
+                </div>
+                
+                <!-- Floating Controls -->
+                <div class="floating-controls">
+                    <button class="floating-btn" onclick="zoomIn()" title="Aumentar Zoom">
+                        <svg class="floating-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            <line x1="11" y1="8" x2="11" y2="14"></line>
+                            <line x1="8" y1="11" x2="14" y2="11"></line>
+                        </svg>
+                    </button>
+                    <button class="floating-btn" onclick="zoomOut()" title="Diminuir Zoom">
+                        <svg class="floating-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            <line x1="8" y1="11" x2="14" y2="11"></line>
+                        </svg>
+                    </button>
+                    <button class="floating-btn" onclick="resetZoom()" title="Centralizar e Ajustar">
+                        <svg class="floating-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                        </svg>
+                    </button>
+                    <button class="floating-btn" onclick="exportSVG()" title="Exportar como SVG">
+                        <svg class="floating-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Directory Grid view -->
+            <div class="view-panel" id="panel-grid">
+                <div class="grid-wrapper">
+                    <table class="grid-tree">
+                        <thead>
+                            <tr>
+                                <th style="width: 60%;">Nome</th>
+                                <th style="width: 20%; text-align: right;">Tamanho</th>
+                                <th style="width: 20%; text-align: center;">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="grid-tbody">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Tooltip -->
+    <div class="tooltip" id="main-tooltip">Tooltip details...</div>
+
+    <!-- Loading Overlay -->
+    <div class="overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div style="font-weight: 500;">Escaneando arquivos...</div>
+        <div style="font-size: 11px; opacity: 0.6; margin-top: 6px;">Ignorando diretórios de dependência comuns (node_modules, vendor, dist) para máxima performance</div>
+    </div>
+
+    <!-- Error Overlay -->
+    <div class="overlay" id="error-overlay">
+        <svg class="error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"></polygon>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+        <div style="font-weight: 600; font-size: 16px; margin-bottom: 8px;">Falha ao Carregar Estrutura</div>
+        <div class="error-message" id="error-message-text">Mensagem de erro</div>
+    </div>
+
+    <!-- Script Block -->
+    <script>
+        const vscode = acquireVsCodeApi();
+
+        // Node.js icon mapping or styling variables
+        const fileColors = {
+            'dir': 'var(--color-dir)',
+            '.php': 'var(--color-php)',
+            '.js': 'var(--color-js)',
+            '.jsx': 'var(--color-js)',
+            '.ts': 'var(--color-ts)',
+            '.tsx': 'var(--color-ts)',
+            '.html': 'var(--color-html)',
+            '.vue': '#41b883',
+            '.css': 'var(--color-css)',
+            '.scss': 'var(--color-css)',
+            '.json': 'var(--color-json)',
+            '.md': 'var(--color-md)',
+            '.txt': 'var(--color-other)',
+            '.png': '#ff6347',
+            '.jpg': '#ff6347',
+            '.jpeg': '#ff6347',
+            '.gif': '#ff6347',
+            '.svg': '#ff6347',
+            '.sql': '#f8981d',
+            '.env': '#c5c5c5',
+            '.lock': '#c5c5c5',
+            'other': 'var(--color-other)'
+        };
+
+        // State variables
+        let projectData = null;
+        let projectStats = null;
+        let activeTab = 'graph';
+        let searchQuery = '';
+        
+        // Navigation zoom/pan variables
+        let zoom = 1;
+        let panX = 40;
+        let panY = 40;
+        let isDragging = false;
+        let startX, startY;
+
+        // DOMElements
+        const loadingOverlay = document.getElementById('loading-overlay');
+        const errorOverlay = document.getElementById('error-overlay');
+        const errorMessageText = document.getElementById('error-message-text');
+        
+        const projectTitleName = document.getElementById('project-title-name');
+        const projectPathDisplay = document.getElementById('project-path-display');
+        const projectFolderSelect = document.getElementById('project-folder-select');
+        
+        const searchInput = document.getElementById('search-input');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        
+        const statFiles = document.getElementById('stat-files');
+        const statFolders = document.getElementById('stat-folders');
+        const statSize = document.getElementById('stat-size');
+        const statExtensionsList = document.getElementById('stat-extensions-list');
+        const statLargestList = document.getElementById('stat-largest-list');
+        
+        const treeSvg = document.getElementById('tree-svg');
+        const treeG = document.getElementById('tree-g');
+        const tooltip = document.getElementById('main-tooltip');
+        const gridTbody = document.getElementById('grid-tbody');
+
+        // Initialize connection
+        vscode.postMessage({ type: 'ready' });
+        log("WebView inicializado e pronto");
+
+        // Event listener for messages from extension.js
+        window.addEventListener('message', event => {
+            const message = event.data;
+            switch (message.type) {
+                case 'setLoading':
+                    setLoading(message.loading);
+                    break;
+                case 'setError':
+                    setError(message.error);
+                    break;
+                case 'setData':
+                    setLoading(false);
+                    setError(null);
+                    projectData = message.data;
+                    projectStats = message.stats;
+                    
+                    // Setup Multi-root selection
+                    const workspaceFolders = message.workspaceFolders || [];
+                    const currentFolder = message.currentFolder;
+
+                    if (workspaceFolders.length > 1) {
+                        projectTitleName.style.display = 'none';
+                        projectFolderSelect.style.display = 'inline-block';
+                        
+                        let selectHtml = `<option value="all" ${currentFolder === 'all' ? 'selected' : ''}>📂 Workspace Consolidado (${workspaceFolders.length} projetos)</option>`;
+                        workspaceFolders.forEach(folder => {
+                            selectHtml += `<option value="${folder.path.replace(/\\/g, '\\\\')}" ${currentFolder === folder.path ? 'selected' : ''}>📁 ${folder.name}</option>`;
+                        });
+                        projectFolderSelect.innerHTML = selectHtml;
+                    } else {
+                        projectFolderSelect.style.display = 'none';
+                        projectTitleName.style.display = 'inline-block';
+                        projectTitleName.innerText = message.rootName;
+                    }
+
+                    projectPathDisplay.innerText = message.rootPath;
+                    initializeState(projectData);
+                    renderData();
+                    break;
+            }
+        });
+
+        // Dropdown switch trigger
+        projectFolderSelect.addEventListener('change', (e) => {
+            const targetPath = e.target.value;
+            vscode.postMessage({
+                type: 'changeFolder',
+                targetPath: targetPath
+            });
+        });
+
+        // Initialize elements with local toggle features
+        function initializeState(node) {
+            if (!node) return;
+            
+            // Assign expanded properties to all directories
+            function initNode(n, depth) {
+                if (n.type === 'directory') {
+                    if (n.expanded === undefined) {
+                        // Expand first 2 levels by default, keep deep levels collapsed
+                        n.expanded = depth < 2;
+                    }
+                    if (n.children) {
+                        n.children.forEach(c => initNode(c, depth + 1));
+                    }
+                }
+            }
+            initNode(node, 0);
+        }
+
+        // Helper logging
+        function log(text) {
+            vscode.postMessage({ type: 'log', text: text });
+        }
+
+        function setLoading(loading) {
+            if (loading) {
+                loadingOverlay.classList.add('active');
+            } else {
+                loadingOverlay.classList.remove('active');
+            }
+        }
+
+        function setError(error) {
+            if (error) {
+                errorOverlay.classList.add('active');
+                errorMessageText.innerText = error;
+                loadingOverlay.classList.remove('active');
+            } else {
+                errorOverlay.classList.remove('active');
+            }
+        }
+
+        // Refresh action
+        document.getElementById('refresh-btn').addEventListener('click', () => {
+            vscode.postMessage({ type: 'refresh' });
+        });
+
+        // Search Handlers
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value.trim().toLowerCase();
+            if (searchQuery) {
+                clearSearchBtn.style.display = 'block';
+            } else {
+                clearSearchBtn.style.display = 'none';
+            }
+            renderData();
+        });
+
+        clearSearchBtn.addEventListener('click', () => {
+            searchInput.value = '';
+            searchQuery = '';
+            clearSearchBtn.style.display = 'none';
+            renderData();
+        });
+
+        // Tab switches
+        function switchTab(tab) {
+            activeTab = tab;
+            document.getElementById('tab-graph-btn').classList.toggle('active', tab === 'graph');
+            document.getElementById('tab-grid-btn').classList.toggle('active', tab === 'grid');
+            
+            document.getElementById('panel-graph').classList.toggle('active', tab === 'graph');
+            document.getElementById('panel-grid').classList.toggle('active', tab === 'grid');
+            
+            renderData();
+        }
+
+        // Format File Sizes
+        function formatBytes(bytes, decimals = 2) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        // Render UI panels
+        function renderData() {
+            if (!projectData) return;
+
+            // Render stats sidebar
+            renderStats();
+
+            if (activeTab === 'graph') {
+                renderSVGGraph();
+            } else {
+                renderGridTree();
+            }
+        }
+
+        // Renders statistics inside cards
+        function renderStats() {
+            statFiles.innerText = projectStats.totalFiles.toLocaleString();
+            statFolders.innerText = projectStats.totalFolders.toLocaleString();
+            statSize.innerText = formatBytes(projectStats.totalSize);
+
+            // Extension details
+            const sortedExtensions = Object.entries(projectStats.fileTypes)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 7); // show top 7
+
+            if (sortedExtensions.length === 0) {
+                statExtensionsList.innerHTML = `<div style="font-size: 11px; opacity: 0.6; text-align: center; padding: 10px;">Nenhum arquivo.</div>`;
+            } else {
+                const total = projectStats.totalFiles;
+                statExtensionsList.innerHTML = sortedExtensions.map(([ext, count]) => {
+                    const percentage = total > 0 ? (count / total) * 100 : 0;
+                    const displayName = ext || '(sem ext)';
+                    const color = fileColors[ext] || 'var(--color-other)';
+                    
+                    return `
+                        <div class="extension-item">
+                            <div class="extension-info">
+                                <span class="extension-name" style="color: ${color};">${displayName}</span>
+                                <span class="extension-count">${count} (${percentage.toFixed(0)}%)</span>
+                            </div>
+                            <div class="progress-bar-bg">
+                                <div class="progress-bar-fill" style="width: ${percentage}%; background-color: ${color};"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Largest files list
+            if (projectStats.largestFiles.length === 0) {
+                statLargestList.innerHTML = `<div style="font-size: 11px; opacity: 0.6; text-align: center; padding: 10px;">Nenhum arquivo.</div>`;
+            } else {
+                statLargestList.innerHTML = projectStats.largestFiles.map(file => {
+                    const ext = '.' + file.name.split('.').pop().toLowerCase();
+                    const color = fileColors[ext] || 'var(--color-other)';
+                    
+                    return `
+                        <div class="largest-file-item" onclick="openFile('${file.path.replace(/\\/g, '\\\\')}')">
+                            <span class="file-name-truncated" title="${file.relativePath}" style="color: ${color};">
+                                ${file.relativePath}
+                            </span>
+                            <span class="file-size-badge">${formatBytes(file.size, 1)}</span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // Open file command helper
+        function openFile(filePath) {
+            if (filePath === 'all' || filePath.includes('_truncated_')) return;
+            vscode.postMessage({
+                type: 'openFile',
+                filePath: filePath
+            });
+        }
+
+        // --- SVG GRAPH TREE ---
+        // Setup dragging and panning for SVG Graph Viewport
+        const graphViewport = document.getElementById('graph-viewport');
+        
+        graphViewport.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.node')) return; // ignore dragging when clicking node
+            isDragging = true;
+            startX = e.clientX - panX;
+            startY = e.clientY - panY;
+            graphViewport.style.cursor = 'grabbing';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            panX = e.clientX - startX;
+            panY = e.clientY - startY;
+            updateTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            graphViewport.style.cursor = 'grab';
+        });
+
+        graphViewport.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const zoomFactor = 1.15;
+            const oldZoom = zoom;
+            
+            // Get mouse position relative to SVG
+            const rect = treeSvg.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (e.deltaY < 0) {
+                zoom *= zoomFactor;
+            } else {
+                zoom /= zoomFactor;
+            }
+            zoom = Math.max(0.1, Math.min(zoom, 4));
+
+            // Adjust panning so we zoom in on mouse position
+            panX = mouseX - (mouseX - panX) * (zoom / oldZoom);
+            panY = mouseY - (mouseY - panY) * (zoom / oldZoom);
+
+            updateTransform();
+        }, { passive: false });
+
+        function updateTransform() {
+            treeG.setAttribute('transform', `translate(${panX}, ${panY}) scale(${zoom})`);
+        }
+
+        function zoomIn() {
+            zoom *= 1.25;
+            updateTransform();
+        }
+
+        function zoomOut() {
+            zoom /= 1.25;
+            updateTransform();
+        }
+
+        function resetZoom() {
+            zoom = 0.8;
+            panX = 50;
+            panY = treeSvg.clientHeight / 2 - 20;
+            updateTransform();
+        }
+
+        // Custom Layout Algorithm for Tree
+        function renderSVGGraph() {
+            treeG.innerHTML = '';
+            
+            // Check matching paths based on search
+            function markMatchedPaths(node) {
+                node.isMatched = false;
+                node.hasMatchedChild = false;
+
+                if (searchQuery) {
+                    if (node.name.toLowerCase().includes(searchQuery)) {
+                        node.isMatched = true;
+                    }
+                }
+
+                if (node.children) {
+                    node.children.forEach(child => {
+                        markMatchedPaths(child);
+                        if (child.isMatched || child.hasMatchedChild) {
+                            node.hasMatchedChild = true;
+                        }
+                    });
+                }
+            }
+            markMatchedPaths(projectData);
+
+            // Compute visible nodes lists
+            const visibleNodes = [];
+            function traverseVisible(node, depth, parentNode = null) {
+                const nodeState = {
+                    original: node,
+                    name: node.name,
+                    type: node.type,
+                    path: node.path,
+                    relativePath: node.relativePath,
+                    size: node.size,
+                    extension: node.extension,
+                    expanded: node.expanded,
+                    depth: depth,
+                    parent: parentNode,
+                    isMatched: node.isMatched,
+                    hasMatchedChild: node.hasMatchedChild
+                };
+                
+                visibleNodes.push(nodeState);
+                
+                // If directory is expanded and has children, traverse them
+                if (node.type === 'directory' && (node.expanded || (searchQuery && node.hasMatchedChild)) && node.children) {
+                    node.children.forEach(child => {
+                        traverseVisible(child, depth + 1, nodeState);
+                    });
+                }
+            }
+
+            // Start layout traverse
+            traverseVisible(projectData, 0);
+
+            // Assign vertical positions (tidy tree algorithm)
+            let counter = 0;
+            function assignLeafCoordinates(nodeState) {
+                const isExpanded = nodeState.original.expanded || (searchQuery && nodeState.hasMatchedChild);
+                const hasVisibleChildren = nodeState.original.type === 'directory' && 
+                                           isExpanded && 
+                                           nodeState.original.children && 
+                                           nodeState.original.children.length > 0;
+                
+                if (!hasVisibleChildren) {
+                    nodeState.y = counter * 45; // 45px vertical gap
+                    counter++;
+                } else {
+                    // Find actual children in visibleNodes
+                    const childrenStates = visibleNodes.filter(v => v.parent === nodeState);
+                    childrenStates.forEach(child => assignLeafCoordinates(child));
+                    
+                    if (childrenStates.length > 0) {
+                        const yValues = childrenStates.map(c => c.y);
+                        const avgY = yValues.reduce((a, b) => a + b, 0) / yValues.length;
+                        nodeState.y = avgY;
+                    } else {
+                        nodeState.y = counter * 45;
+                        counter++;
+                    }
+                }
+            }
+
+            if (visibleNodes.length > 0) {
+                assignLeafCoordinates(visibleNodes[0]);
+            }
+
+            // Assign X coordinate based on depth
+            visibleNodes.forEach(nodeState => {
+                nodeState.x = nodeState.depth * 200 + 40; // 200px horizontal gap
+            });
+
+            // Draw Links (connections)
+            visibleNodes.forEach(nodeState => {
+                if (nodeState.parent) {
+                    const parent = nodeState.parent;
+                    const pathElem = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    
+                    // Cubic Bezier curve path
+                    const x1 = parent.x;
+                    const y1 = parent.y;
+                    const x2 = nodeState.x;
+                    const y2 = nodeState.y;
+                    const controlX = (x1 + x2) / 2;
+                    
+                    const d = `M ${x1} ${y1} C ${controlX} ${y1}, ${controlX} ${y2}, ${x2} ${y2}`;
+                    pathElem.setAttribute('d', d);
+                    
+                    // Style matching links
+                    if (searchQuery && (nodeState.isMatched || nodeState.hasMatchedChild)) {
+                        pathElem.setAttribute('class', 'link active');
+                    } else {
+                        pathElem.setAttribute('class', 'link');
+                    }
+                    
+                    treeG.appendChild(pathElem);
+                }
+            });
+
+            // Draw Nodes
+            visibleNodes.forEach(nodeState => {
+                const nodeGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                nodeGroup.setAttribute('transform', `translate(${nodeState.x}, ${nodeState.y})`);
+                
+                let highlightClass = '';
+                if (searchQuery && nodeState.isMatched) {
+                    highlightClass = ' node-highlighted';
+                }
+                nodeGroup.setAttribute('class', 'node' + highlightClass);
+
+                // Circle styling
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('r', nodeState.type === 'directory' ? '6' : '4');
+                
+                const color = nodeState.type === 'directory' ? 'var(--color-dir)' : (fileColors[nodeState.extension] || 'var(--color-other)');
+                circle.setAttribute('stroke', color);
+                
+                const isExpanded = nodeState.original.expanded || (searchQuery && nodeState.hasMatchedChild);
+                if (nodeState.type === 'directory' && !isExpanded) {
+                    // Solid fill for collapsed directory
+                    circle.setAttribute('fill', color);
+                } else {
+                    circle.setAttribute('fill', 'var(--bg-color)');
+                }
+                nodeGroup.appendChild(circle);
+
+                // Text styling
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('dx', nodeState.type === 'directory' ? '10' : '8');
+                text.setAttribute('dy', '4');
+                text.textContent = nodeState.name;
+                nodeGroup.appendChild(text);
+
+                // Node events
+                nodeGroup.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (nodeState.type === 'directory') {
+                        nodeState.original.expanded = !isExpanded;
+                        renderSVGGraph();
+                    } else if (nodeState.type === 'file') {
+                        openFile(nodeState.path);
+                    }
+                });
+
+                nodeGroup.addEventListener('mouseenter', (e) => {
+                    showTooltip(e, nodeState);
+                });
+
+                nodeGroup.addEventListener('mouseleave', () => {
+                    hideTooltip();
+                });
+
+                treeG.appendChild(nodeGroup);
+            });
+
+            // Auto-center viewport height if first load
+            if (panY === 40 && visibleNodes.length > 0) {
+                resetZoom();
+            }
+        }
+
+        // Export active SVG as downloadable file
+        function exportSVG() {
+            try {
+                // Clone the SVG so we can apply styles inline for downloading
+                const svgClone = treeSvg.cloneNode(true);
+                svgClone.setAttribute('width', '100%');
+                svgClone.setAttribute('height', '100%');
+                
+                // Embed stylesheet directly in exported SVG
+                const style = document.createElement('style');
+                style.textContent = `
+                    svg { background-color: #1e1e1e; }
+                    .link { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 1.5px; }
+                    .link.active { stroke: #007acc; stroke-width: 2px; }
+                    .node circle { fill: #1e1e1e; stroke-width: 2px; }
+                    .node text { font-size: 11px; fill: #d4d4d4; font-family: monospace; }
+                    .node-highlighted circle { stroke: #007acc; }
+                    .node-highlighted text { fill: #007acc; font-weight: bold; }
+                `;
+                svgClone.insertBefore(style, svgClone.firstChild);
+
+                const svgString = new XMLSerializer().serializeToString(svgClone);
+                const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+                const svgUrl = URL.createObjectURL(svgBlob);
+                
+                const downloadLink = document.createElement('a');
+                downloadLink.href = svgUrl;
+                downloadLink.download = `${projectFolderSelect.style.display !== 'none' ? 'workspace' : projectTitleName.innerText || 'project'}-structure-tree.svg`;
+                document.body.appendChild(downloadLink);
+                downloadLink.click();
+                document.body.removeChild(downloadLink);
+                log("Estrutura exportada como SVG");
+            } catch (err) {
+                log(`Falha ao exportar SVG: ${err.message}`);
+            }
+        }
+
+        // Tooltip handlers
+        function showTooltip(event, nodeState) {
+            if (nodeState.type === 'truncated') return;
+            const sizeStr = nodeState.type === 'file' ? ` (${formatBytes(nodeState.size)})` : '';
+            const typeStr = nodeState.type === 'directory' ? 'Pasta' : 'Arquivo';
+            tooltip.innerHTML = `
+                <strong>${nodeState.name}</strong><br/>
+                Tipo: ${typeStr}${sizeStr}<br/>
+                <span style="opacity:0.6;font-size:10px;">${nodeState.relativePath}</span>
+            `;
+            tooltip.style.opacity = '1';
+            
+            // Position near cursor
+            const scrollX = window.scrollX || document.documentElement.scrollLeft;
+            const scrollY = window.scrollY || document.documentElement.scrollTop;
+            tooltip.style.left = (event.clientX + 15 + scrollX) + 'px';
+            tooltip.style.top = (event.clientY + 15 + scrollY) + 'px';
+        }
+
+        function hideTooltip() {
+            tooltip.style.opacity = '0';
+        }
+
+        // --- DIRECTORY GRID VIEW ---
+        function renderGridTree() {
+            gridTbody.innerHTML = '';
+            
+            const rows = [];
+            function traverseGrid(node, depth, isVisible) {
+                if (!node) return;
+
+                const hasSearch = searchQuery.length > 0;
+                let matchesSearch = false;
+                if (hasSearch && node.name.toLowerCase().includes(searchQuery)) {
+                    matchesSearch = true;
+                }
+
+                if (isVisible || hasSearch) {
+                    rows.push({
+                        original: node,
+                        depth: depth,
+                        matchesSearch: matchesSearch,
+                        isVisible: isVisible
+                    });
+                }
+
+                if (node.children) {
+                    node.children.forEach(child => {
+                        const isExpanded = node.expanded || (searchQuery && node.hasMatchedChild);
+                        const isChildVisible = isVisible && isExpanded;
+                        traverseGrid(child, depth + 1, isChildVisible);
+                    });
+                }
+            }
+
+            traverseGrid(projectData, 0, true);
+
+            // Hide items that don't match query and don't have matching kids if query is active
+            let filteredRows = rows;
+            if (searchQuery) {
+                function pathMatches(node) {
+                    if (node.name.toLowerCase().includes(searchQuery)) return true;
+                    if (node.children) {
+                        return node.children.some(c => pathMatches(c));
+                    }
+                    return false;
+                }
+                
+                filteredRows = rows.filter(row => {
+                    return pathMatches(row.original);
+                });
+            }
+
+            if (filteredRows.length === 0) {
+                gridTbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" style="text-align: center; opacity: 0.6; padding: 30px;">
+                            Nenhum arquivo encontrado que coincida com "${searchQuery}".
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            gridTbody.innerHTML = filteredRows.map(row => {
+                const node = row.original;
+                const depth = row.depth;
+                const isDir = node.type === 'directory';
+                const hasChildren = isDir && node.children && node.children.length > 0;
+                
+                const ext = isDir ? 'dir' : ('.' + node.name.split('.').pop().toLowerCase());
+                const color = fileColors[ext] || 'var(--color-other)';
+                
+                // Build indentation space
+                const indent = `<span class="grid-indent" style="width: ${depth * 20}px;"></span>`;
+                
+                // Toggle arrow
+                let toggleIcon = '';
+                if (isDir) {
+                    const isExpanded = node.expanded || (searchQuery && node.hasMatchedChild);
+                    const arrowClass = isExpanded ? 'expanded' : '';
+                    toggleIcon = `
+                        <div class="grid-toggle-icon ${arrowClass}" onclick="toggleGridDir(event, '${node.path.replace(/\\/g, '\\\\')}')">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:10px; height:10px;">
+                                <polyline points="9 18 15 12 9 6"></polyline>
+                            </svg>
+                        </div>
+                    `;
+                } else {
+                    toggleIcon = `<div style="width: 12px;"></div>`;
+                }
+
+                // File/folder SVG icon
+                let itemIcon = '';
+                if (isDir) {
+                    itemIcon = `
+                        <svg class="grid-file-icon" style="color: ${color};" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                    `;
+                } else if (node.type === 'truncated') {
+                    itemIcon = `
+                        <svg class="grid-file-icon" style="color: var(--color-other);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="1"></circle>
+                            <circle cx="19" cy="12" r="1"></circle>
+                            <circle cx="5" cy="12" r="1"></circle>
+                        </svg>
+                    `;
+                } else {
+                    itemIcon = `
+                        <svg class="grid-file-icon" style="color: ${color};" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                            <polyline points="10 9 9 9 8 9"></polyline>
+                        </svg>
+                    `;
+                }
+
+                const sizeText = isDir || node.type === 'truncated' ? '--' : formatBytes(node.size);
+                
+                const highlightRowClass = row.matchesSearch ? 'class="matched-row"' : '';
+
+                // Row action button
+                let actionBtn = '';
+                if (node.type === 'file') {
+                    actionBtn = `<button class="open-btn" onclick="openFile('${node.path.replace(/\\/g, '\\\\')}')">Abrir</button>`;
+                }
+
+                return `
+                    <tr ${highlightRowClass}>
+                        <td>
+                            <div class="grid-name-col" onclick="handleGridRowClick(event, '${node.path.replace(/\\/g, '\\\\')}', '${node.type}')">
+                                ${indent}
+                                ${toggleIcon}
+                                ${itemIcon}
+                                <span style="${row.matchesSearch ? 'color: var(--accent-color); font-weight: bold;' : ''}">${node.name}</span>
+                            </div>
+                        </td>
+                        <td class="grid-size-col">${sizeText}</td>
+                        <td class="grid-action-col">${actionBtn}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Grid Toggle Event
+        window.toggleGridDir = function(e, path) {
+            e.stopPropagation();
+            togglePathExpansion(projectData, path);
+            renderGridTree();
+        };
+
+        // Grid row click action
+        window.handleGridRowClick = function(e, path, type) {
+            if (type === 'directory') {
+                togglePathExpansion(projectData, path);
+                renderGridTree();
+            } else if (type === 'file') {
+                openFile(path);
+            }
+        };
+
+        // Helper to toggle expanded state in data
+        function togglePathExpansion(rootNode, targetPath) {
+            if (rootNode.path === targetPath) {
+                rootNode.expanded = !rootNode.expanded;
+                return true;
+            }
+            if (rootNode.children) {
+                for (let child of rootNode.children) {
+                    if (togglePathExpansion(child, targetPath)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+    </script>
+</body>
+</html>
